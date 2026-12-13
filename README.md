@@ -1,8 +1,6 @@
 # fiapx-infra-k8s
 
-Infraestrutura AWS do FIAP X gerenciada com Terraform. Este repositório provê a
-rede, o cluster EKS, o Cluster Autoscaler e um repositório ECR para cada serviço.
-Os módulos VPC e EKS reutilizam os módulos Terraform AWS empregados na fase 4.
+Terraform: VPC, EKS, ECR, API Gateway + add-ons (RabbitMQ, Redis, KEDA, observabilidade)
 
 ## Recursos
 
