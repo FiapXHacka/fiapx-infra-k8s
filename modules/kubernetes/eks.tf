@@ -15,9 +15,17 @@ module "eks" {
   enable_cluster_creator_admin_permissions = true
 
   cluster_addons = {
-    coredns            = { most_recent = true }
-    kube-proxy         = { most_recent = true }
-    vpc-cni            = { most_recent = true }
+    coredns    = { most_recent = true }
+    kube-proxy = { most_recent = true }
+    vpc-cni = {
+      before_compute = true
+      most_recent    = true
+      configuration_values = jsonencode({
+        env = {
+          ENABLE_PREFIX_DELEGATION = "true"
+        }
+      })
+    }
     aws-ebs-csi-driver = { most_recent = true }
   }
 
@@ -25,9 +33,24 @@ module "eks" {
     general = {
       name           = "general"
       instance_types = ["t3.small"]
+      ami_type       = "AL2023_x86_64_STANDARD"
       min_size       = 1
       max_size       = 4
       desired_size   = 1
+
+      enable_bootstrap_user_data = true
+      cloudinit_post_nodeadm = [{
+        content_type = "application/node.eks.aws"
+        content      = <<-EOT
+          ---
+          apiVersion: node.eks.aws/v1alpha1
+          kind: NodeConfig
+          spec:
+            kubelet:
+              config:
+                maxPods: 110
+        EOT
+      }]
 
       labels = {
         workload = "general"
@@ -44,6 +67,18 @@ module "eks" {
       min_size       = 1
       max_size       = 4
       desired_size   = 1
+
+      block_device_mappings = {
+        xvda = {
+          device_name = "/dev/xvda"
+          ebs = {
+            volume_size           = 50
+            volume_type           = "gp3"
+            encrypted             = true
+            delete_on_termination = true
+          }
+        }
+      }
 
       labels = {
         workload = "processing"

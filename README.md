@@ -54,9 +54,16 @@ capacidade disponível para o worker e gera custo de EC2 enquanto o cluster
 estiver ativo.
 
 O `t3.small` de `general` é uma configuração inicial de baixo custo, com 2 GiB
-de memória; a capacidade para executar simultaneamente todas as APIs não foi
-validada. Se houver pods pendentes ou pressão de memória, aumente o tamanho ou
-a quantidade de nodes desse grupo, considerando o custo adicional.
+de memória. O VPC CNI usa Prefix Delegation e o kubelet aceita até 110 pods por
+nó, mas esse limite de pods não representa capacidade de CPU ou memória. A
+capacidade para executar simultaneamente todas as APIs não foi validada; se
+houver pods pendentes ou pressão de memória, reduza a carga ou aumente os
+recursos, considerando o custo adicional. Prefix Delegation precisa de blocos
+IPv4 contíguos `/28` disponíveis nas subnets dos nodes.
+
+Uma alteração no add-on VPC CNI ou no user data dos nodes pode causar rollout
+dos nodes durante o `terraform apply`. Revise o plan e faça a mudança em uma
+janela adequada, especialmente se o cluster já estiver atendendo workloads.
 
 Configure o acesso e confira os node groups:
 
@@ -87,46 +94,7 @@ Os nomes são `fiapx/identity-service`,
 `fiapx/video-api`, `fiapx/video-processor` e `fiapx/notification-service`.
 Tags de imagem são imutáveis; publique cada build com uma tag única.
 
-## CI/CD do Terraform
-
-O workflow [terraform.yml](.github/workflows/terraform.yml) valida cada PR e
-push para `main` com `terraform fmt`, `validate` e TFLint. Em PRs da própria
-organização, assume uma role AWS de leitura via OIDC, executa o plan usando o
-state S3 e publica/atualiza o resultado como comentário. PRs de forks não
-recebem credenciais AWS e não executam o plan.
-
-No primeiro plan, antes de existir state, o workflow planeja apenas
-`module.kubernetes` e `module.ecr`: a release Helm e os recursos de IAM/ASG do
-Cluster Autoscaler são planejados depois que o EKS existir. Com state
-estabelecido, o plan cobre a configuração completa.
-
-Após merge em `main`, o workflow executa o apply usando a role de escrita via
-OIDC e o GitHub Environment `aws`. Configure o environment com required
-reviewers para exigir aprovação manual. Configure também proteção de branch
-para `main`: exigir PR aprovado e os checks `Terraform Validate` e
-`Terraform Plan`; o environment não substitui a proteção contra push direto.
-
-Configure estas variáveis do repositório (ou do environment, onde aplicável):
-
-- `TF_STATE_BUCKET`: bucket existente e versionado que contém o state.
-- `TF_PLAN_ROLE_ARN`: role AWS exclusiva para plans.
-- `TF_APPLY_ROLE_ARN`: role AWS para apply, usada no environment `aws`.
-- `AWS_REGION`: opcional; default `us-east-1`.
-
-Na AWS, crie o provedor OIDC do GitHub (`token.actions.githubusercontent.com`,
-audience `sts.amazonaws.com`) e restrinja as trust policies por subject:
-
-- Plan: `repo:FiapXHacka/fiapx-infra-k8s:pull_request`.
-- Apply: `repo:FiapXHacka/fiapx-infra-k8s:environment:aws`.
-
-A role de plan precisa ler o state e adquirir/liberar o lockfile S3 (acesso
-limitado ao bucket/prefixo deste state), além de permissões de leitura para
-consultar os recursos do Terraform. Como o módulo do Cluster Autoscaler usa
-Helm, ela também precisa de acesso EKS/RBAC de leitura suficiente para consultar
-o cluster e o estado da release; não conceda permissões de alteração. A role de
-apply precisa das permissões de gerenciamento dos recursos definidos, com
-`iam:PassRole` limitado às roles necessárias. Restrinja ambas as roles ao
-mínimo necessário.
+O pipeline de Terraform será configurado na issue #6.
 
 ## Destruir e controlar custos
 
@@ -139,8 +107,23 @@ custo de cluster, nodes e NAT. O valor efetivo depende da região, duração de
 uso, armazenamento e tráfego; consulte a AWS Pricing Calculator para estimar a
 conta antes de provisionar.
 
-Antes do destroy, remova workloads e recursos Kubernetes que criem load
-balancers ou volumes persistentes, para evitar dependências AWS pendentes. Então:
+O node group `processing` usa um volume raiz gp3 de 50 GiB. O worker grava os
+frames em `emptyDir` (`/work`), que consome esse disco junto com o sistema e as
+imagens de contêiner; portanto, os 50 GiB não ficam integralmente disponíveis
+para os arquivos temporários do processamento.
+
+O RDS gerenciado por `FiapXHacka/fiapx-infra-db#5` usa subnets privadas desta
+VPC. Para destruir os recursos sem deixar subnets em uso, siga esta ordem:
+
+1. Destrua os recursos do repositório `FiapXHacka/fiapx-infra-db`.
+2. Remova workloads e recursos Kubernetes que criem load balancers ou volumes
+   persistentes.
+3. Destrua este repositório.
+
+Para subir o ambiente, siga a ordem inversa: este repositório, `fiapx-infra-db`
+e, por último, os workloads.
+
+Neste repositório, confira o plano e execute:
 
 ```powershell
 terraform plan -destroy
@@ -160,4 +143,3 @@ state expostas; o state contém metadados de infraestrutura.
 - `modules/cluster-autoscaler/`: IRSA, tags dos ASGs e chart Helm do Cluster Autoscaler.
 - `modules/ecr/`: repositórios por serviço e políticas lifecycle.
 - `providers.tf`, `variables.tf`, `outputs.tf`, `versions.tf`: configuração da raiz.
-- `moved.tf`: preserva endereços do state da configuração anterior ao mover os recursos para módulos.

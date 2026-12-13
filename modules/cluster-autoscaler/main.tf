@@ -112,7 +112,7 @@ resource "helm_release" "cluster_autoscaler" {
   name       = "cluster-autoscaler"
   repository = "https://kubernetes.github.io/autoscaler"
   chart      = "cluster-autoscaler"
-  version    = "9.43.0"
+  version    = "9.59.0"
   namespace  = "kube-system"
 
   values = [
