@@ -53,17 +53,17 @@ escalá-los até quatro instâncias. O mínimo de uma instância `processing` ma
 capacidade disponível para o worker e gera custo de EC2 enquanto o cluster
 estiver ativo.
 
-O `t3.small` de `general` é uma configuração inicial de baixo custo, com 2 GiB
-de memória. O VPC CNI usa Prefix Delegation e o kubelet aceita até 110 pods por
-nó, mas esse limite de pods não representa capacidade de CPU ou memória. A
-capacidade para executar simultaneamente todas as APIs não foi validada; se
-houver pods pendentes ou pressão de memória, reduza a carga ou aumente os
-recursos, considerando o custo adicional. Prefix Delegation precisa de blocos
-IPv4 contíguos `/28` disponíveis nas subnets dos nodes.
+O `m7i-flex.large` de `general` tem 2 vCPU e 8 GiB de memória; o
+`c7i-flex.large` de `processing` é compute-optimized e tem 2 vCPU e 4 GiB. O
+limite de pods do kubelet segue o padrão do node group e não representa
+capacidade de CPU ou memória. A capacidade para executar simultaneamente todos
+os serviços do cluster não foi validada; se houver pods pendentes ou pressão de
+recursos, o Cluster Autoscaler pode adicionar nós até o máximo configurado,
+considerando o custo adicional.
 
-Uma alteração no add-on VPC CNI ou no user data dos nodes pode causar rollout
-dos nodes durante o `terraform apply`. Revise o plan e faça a mudança em uma
-janela adequada, especialmente se o cluster já estiver atendendo workloads.
+Alterações no add-on VPC CNI ou no node group podem atualizar ou substituir
+recursos durante o `terraform apply`. Revise o plan antes de aplicar,
+especialmente se o cluster já estiver atendendo workloads.
 
 Configure o acesso e confira os node groups:
 
