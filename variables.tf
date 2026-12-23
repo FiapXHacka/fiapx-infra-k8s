@@ -10,6 +10,46 @@ variable "cluster_name" {
   default     = "fiapx"
 }
 
+variable "application_namespace" {
+  description = "Kubernetes namespace for application workloads"
+  type        = string
+  default     = "fiapx"
+}
+
+variable "jwt_audience" {
+  description = "Expected audience claim for access tokens accepted by the HTTP API"
+  type        = string
+  default     = "fiapx-api"
+}
+
+variable "jwt_issuer_url" {
+  description = "Public JWT issuer URL; defaults to this API's execute-api URL"
+  type        = string
+  default     = ""
+}
+
+variable "enable_jwt_authorizer" {
+  description = "Enable protected video routes after identity discovery is available"
+  type        = bool
+  default     = true
+}
+
+variable "identity_service_pod_selector" {
+  description = "Pod labels selected by the identity NodePort Service"
+  type        = map(string)
+  default = {
+    app = "identity-service"
+  }
+}
+
+variable "video_api_pod_selector" {
+  description = "Pod labels selected by the video-api NodePort Service"
+  type        = map(string)
+  default = {
+    app = "video-api"
+  }
+}
+
 variable "kubernetes_version" {
   description = "Kubernetes version used by EKS and Cluster Autoscaler"
   type        = string

@@ -10,6 +10,8 @@ Terraform: VPC, EKS, ECR, API Gateway + add-ons (RabbitMQ, Redis, KEDA, observab
 - EKS com managed node groups `general` (`t3.small`) e `processing`
   (`c7i-flex.large`, compute-optimized), com a taint
   `workload=processing:NoSchedule` no segundo.
+- HTTP API público com JWT authorizer, VPC Link e NLB privado para encaminhar
+  tráfego às APIs no EKS.
 - Cluster Autoscaler com permissões IAM via IRSA e descoberta dos node groups por
   tags nos Auto Scaling Groups.
 - Repositórios ECR para `identity-service`, `video-api`, `video-processor` e
@@ -94,13 +96,29 @@ Os nomes são `fiapx/identity-service`,
 `fiapx/video-api`, `fiapx/video-processor` e `fiapx/notification-service`.
 Tags de imagem são imutáveis; publique cada build com uma tag única.
 
+O API Gateway publica a URL em `terraform output -raw api_gateway_url`. Configure
+`Auth__Issuer` do `identity-service` com o valor de
+`terraform output -raw jwt_issuer_url`, e mantenha o audience do token igual a
+`fiapx-api` (ou configure `jwt_audience`). Rotas `/auth`, `/.well-known` e
+`/health` são públicas; `/health` consulta `/health/ready` da `video-api`, e
+`/videos` exige JWT com esse issuer e audience.
+
+O NLB encaminha as portas NodePort `30080` e `30081` para os Services
+`identity-gateway` e `video-api-gateway` no namespace `application_namespace`.
+Os Services selecionam pods com os labels `app=identity-service` e
+`app=video-api`, configuráveis por `identity_service_pod_selector` e
+`video_api_pod_selector`. Faça os Deployments usarem esses labels e a porta de
+container `8080`. O NLB só aceita conexões do VPC Link; os NodePorts só aceitam
+tráfego do NLB.
+
 O pipeline de Terraform será configurado na issue #6.
 
 ## Destruir e controlar custos
 
-EKS (control plane), instâncias dos node groups e NAT Gateway geram custo
-recorrente enquanto existirem. Há também custos de armazenamento/transferência
-do ECR e do state S3. Use o ambiente AWS para testes integrados e gravação e
+EKS (control plane), instâncias dos node groups, NAT Gateway e NLB geram custo
+recorrente enquanto existirem; o API Gateway também pode gerar cobrança por
+requisição. Há também custos de armazenamento/transferência do ECR e do state
+S3. Use o ambiente AWS para testes integrados e gravação e
 destrua-o quando não estiver em uso. O node group `processing` mantém ao menos
 uma instância compute-optimized mesmo sem pods; o destroy é o que encerra esse
 custo de cluster, nodes e NAT. O valor efetivo depende da região, duração de
@@ -141,5 +159,7 @@ state expostas; o state contém metadados de infraestrutura.
 - `main.tf`: composição dos módulos, como na estrutura da fase 4.
 - `modules/kubernetes/`: VPC, endpoint S3, EKS e managed node groups.
 - `modules/cluster-autoscaler/`: IRSA, tags dos ASGs e chart Helm do Cluster Autoscaler.
+- `modules/api-gateway/`: HTTP API, JWT authorizer, VPC Link, NLB privado e
+  Services NodePort para identity e video-api.
 - `modules/ecr/`: repositórios por serviço e políticas lifecycle.
 - `providers.tf`, `variables.tf`, `outputs.tf`, `versions.tf`: configuração da raiz.
