@@ -1,43 +1,3 @@
-data "aws_eks_cluster" "workloads" {
-  name = var.cluster_name
-}
-
-data "aws_vpc" "workloads" {
-  tags = {
-    Name = var.cluster_name
-  }
-}
-
-data "aws_subnets" "workloads_private" {
-  filter {
-    name   = "vpc-id"
-    values = [data.aws_vpc.workloads.id]
-  }
-
-  tags = {
-    "kubernetes.io/role/internal-elb" = "1"
-  }
-}
-
-data "aws_security_groups" "workload_nodes" {
-  filter {
-    name   = "vpc-id"
-    values = [data.aws_vpc.workloads.id]
-  }
-
-  filter {
-    name   = "tag:Name"
-    values = ["${var.cluster_name}-node"]
-  }
-}
-
-data "aws_autoscaling_groups" "cluster" {
-  filter {
-    name   = "tag:eks:cluster-name"
-    values = [var.cluster_name]
-  }
-}
-
 module "kubernetes" {
   source = "./modules/kubernetes"
 
@@ -49,16 +9,13 @@ module "kubernetes" {
 module "api_gateway" {
   source = "./modules/api-gateway"
 
-  cluster_name           = var.cluster_name
-  application_namespace  = var.application_namespace
-  vpc_id                 = data.aws_vpc.workloads.id
-  vpc_cidr_block         = data.aws_vpc.workloads.cidr_block
-  private_subnet_ids     = data.aws_subnets.workloads_private.ids
-  node_security_group_id = one(data.aws_security_groups.workload_nodes.ids)
-  general_node_group_asg_name = one([
-    for name in data.aws_autoscaling_groups.cluster.names : name
-    if startswith(name, "eks-general-")
-  ])
+  cluster_name                  = var.cluster_name
+  application_namespace         = var.application_namespace
+  vpc_id                        = module.kubernetes.vpc_id
+  vpc_cidr_block                = module.kubernetes.vpc_cidr_block
+  private_subnet_ids            = module.kubernetes.private_subnet_ids
+  node_security_group_id        = module.kubernetes.node_security_group_id
+  general_node_group_asg_name   = module.kubernetes.node_group_autoscaling_group_names["general"]
   jwt_audience                  = var.jwt_audience
   jwt_issuer_url                = var.jwt_issuer_url
   enable_jwt_authorizer         = var.enable_jwt_authorizer
