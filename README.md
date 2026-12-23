@@ -115,6 +115,15 @@ tráfego do NLB.
 ## IAM de workloads e GitHub Actions
 
 As roles IRSA e seus ARNs são publicados por `terraform output application_irsa_role_arns`.
+Depois do `terraform apply`, aplique as ServiceAccounts annotadas com as roles:
+
+```powershell
+terraform output -raw application_service_accounts_manifest | kubectl apply -f -
+```
+
+Os workloads devem usar `serviceAccountName` igual ao nome do serviço (`identity-service`,
+`video-api`, `video-processor` ou `notification-service`).
+
 Os outputs `video_api_irsa_role_arn` e `video_processor_irsa_role_arn` são usados
 como inputs do `fiapx-infra-db` para a política do bucket. Configure
 `video_bucket_name` com `terraform output -raw video_bucket_name` do repositório
@@ -129,17 +138,17 @@ trust policy exige o OIDC subject imutável do repositório e a branch `main`;
 os workflows devem pedir `id-token: write` e assumir a role com OIDC. Não
 configure `AWS_ACCESS_KEY_ID` ou `AWS_SECRET_ACCESS_KEY` nos repositórios.
 
-A role do processador também recebe `s3:ListBucket` no bucket para manter o
-readiness atual baseado em `HeadBucket`; permissões de leitura e escrita de
-objetos permanecem limitadas aos prefixos necessários. Não é possível aplicar
-`s3:prefix` a esse `HeadBucket` sem alterar o processador.
+O readiness do processador lista no máximo um objeto sob `uploads/`; tanto a
+policy da role IRSA quanto a bucket policy limitam `s3:ListBucket` a esse
+prefixo. As permissões de leitura e escrita de objetos também são limitadas
+aos prefixos necessários.
 
-A permissão SES da role de `notification-service` só é criada quando
-`notification_ses_identity_arn` aponta para uma identidade SES verificada. O
-ADR-0012 e o código atual do serviço ainda usam SMTP; a policy SES deste módulo
-prepara a permissão da role para a integração com a API, mas não altera o
-serviço. Enquanto não houver uma identidade SES configurada, a role não recebe
-permissão de envio.
+A role do `notification-service` usa a API SES com IRSA; configure
+`Email__Provider=Ses`, `Email__From` e `notification_ses_identity_arn` com uma
+identidade SES verificada. A policy concede `ses:SendEmail` somente para esse
+ARN; `notification_ses_identity_arn` é obrigatório no Terraform e deve ser
+fornecido por `TF_VAR_notification_ses_identity_arn`. Não são necessárias
+credenciais SMTP nem access keys estáticas.
 
 O pipeline de Terraform será configurado na issue #6.
 

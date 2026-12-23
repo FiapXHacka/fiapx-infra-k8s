@@ -57,16 +57,15 @@ variable "video_bucket_name" {
 }
 
 variable "notification_ses_identity_arn" {
-  description = "Verified SES identity ARN allowed to send notification email; null disables SES sending permission"
+  description = "Verified SES identity ARN allowed to send notification email"
   type        = string
-  default     = null
 
   validation {
-    condition = var.notification_ses_identity_arn == null || can(regex(
+    condition = can(regex(
       "^arn:[^:]+:ses:[^:]+:[0-9]{12}:identity/.+$",
       var.notification_ses_identity_arn
     ))
-    error_message = "notification_ses_identity_arn must be null or an SES identity ARN."
+    error_message = "notification_ses_identity_arn must be an SES identity ARN."
   }
 }
 

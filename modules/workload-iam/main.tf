@@ -221,10 +221,15 @@ resource "aws_iam_role_policy" "video_processor" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "CheckBucket"
+        Sid      = "CheckUploadsPrefix"
         Effect   = "Allow"
         Action   = ["s3:ListBucket"]
         Resource = "arn:${data.aws_partition.current.partition}:s3:::${var.video_bucket_name}"
+        Condition = {
+          StringLike = {
+            "s3:prefix" = ["uploads/", "uploads/*"]
+          }
+        }
       },
       {
         Sid    = "ReadUploadsAndExistingResults"
@@ -263,8 +268,6 @@ resource "aws_iam_role_policy" "notification_service_database" {
 }
 
 resource "aws_iam_role_policy" "notification_service_ses" {
-  count = var.notification_ses_identity_arn == null ? 0 : 1
-
   name = "${var.cluster_name}-notification-service-ses"
   role = aws_iam_role.workload["notification-service"].id
   policy = jsonencode({

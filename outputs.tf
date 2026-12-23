@@ -43,6 +43,27 @@ output "application_irsa_role_arns" {
   value       = module.workload_iam.role_arns
 }
 
+output "application_service_accounts_manifest" {
+  description = "Kubernetes ServiceAccounts annotated with their IRSA roles"
+  value = yamlencode({
+    apiVersion = "v1"
+    kind       = "List"
+    items = [
+      for service, role_arn in module.workload_iam.role_arns : {
+        apiVersion = "v1"
+        kind       = "ServiceAccount"
+        metadata = {
+          name      = service
+          namespace = var.application_namespace
+          annotations = {
+            "eks.amazonaws.com/role-arn" = role_arn
+          }
+        }
+      }
+    ]
+  })
+}
+
 output "video_api_irsa_role_arn" {
   description = "IRSA role ARN used by video-api and fiapx-infra-db"
   value       = module.workload_iam.role_arns["video-api"]

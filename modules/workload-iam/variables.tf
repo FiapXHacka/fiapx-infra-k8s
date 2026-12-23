@@ -34,7 +34,6 @@ variable "video_bucket_name" {
 }
 
 variable "notification_ses_identity_arn" {
-  description = "Verified SES identity ARN allowed to send notification email; null disables SES sending permission"
+  description = "Verified SES identity ARN allowed to send notification email"
   type        = string
-  default     = null
 }
