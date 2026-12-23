@@ -37,3 +37,28 @@ output "jwt_issuer_url" {
   description = "Issuer URL that the identity service must set on access tokens"
   value       = module.api_gateway.jwt_issuer_url
 }
+
+output "application_irsa_role_arns" {
+  description = "IRSA role ARNs keyed by Kubernetes service account"
+  value       = module.workload_iam.role_arns
+}
+
+output "video_api_irsa_role_arn" {
+  description = "IRSA role ARN used by video-api and fiapx-infra-db"
+  value       = module.workload_iam.role_arns["video-api"]
+}
+
+output "video_processor_irsa_role_arn" {
+  description = "IRSA role ARN used by video-processor and fiapx-infra-db"
+  value       = module.workload_iam.role_arns["video-processor"]
+}
+
+output "identity_signing_key_secret_arn" {
+  description = "Secrets Manager ARN for the identity-service RSA signing key"
+  value       = module.workload_iam.identity_signing_key_secret_arn
+}
+
+output "github_actions_deploy_role_arns" {
+  description = "GitHub Actions role ARNs keyed by application repository"
+  value       = module.workload_iam.github_role_arns
+}

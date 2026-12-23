@@ -12,8 +12,9 @@ Terraform: VPC, EKS, ECR, API Gateway + add-ons (RabbitMQ, Redis, KEDA, observab
   `workload=processing:NoSchedule` no segundo.
 - HTTP API público com JWT authorizer, VPC Link e NLB privado para encaminhar
   tráfego às APIs no EKS.
-- Cluster Autoscaler com permissões IAM via IRSA e descoberta dos node groups por
-  tags nos Auto Scaling Groups.
+- Cluster Autoscaler e serviços da aplicação com permissões IAM via IRSA.
+- GitHub Actions com OIDC, acesso ECR por repositório e deploy no namespace da
+  aplicação, sem access keys estáticas.
 - Repositórios ECR para `identity-service`, `video-api`, `video-processor` e
   `notification-service`, com scan no push e lifecycle para limitar imagens.
 
@@ -111,6 +112,35 @@ Os Services selecionam pods com os labels `app=identity-service` e
 container `8080`. O NLB só aceita conexões do VPC Link; os NodePorts só aceitam
 tráfego do NLB.
 
+## IAM de workloads e GitHub Actions
+
+As roles IRSA e seus ARNs são publicados por `terraform output application_irsa_role_arns`.
+Os outputs `video_api_irsa_role_arn` e `video_processor_irsa_role_arn` são usados
+como inputs do `fiapx-infra-db` para a política do bucket. Configure
+`video_bucket_name` com `terraform output -raw video_bucket_name` do repositório
+`fiapx-infra-db`. Associe cada workload à ServiceAccount correspondente:
+`identity-service`, `video-api`, `video-processor` ou `notification-service`,
+no namespace `application_namespace`.
+
+`terraform output github_actions_deploy_role_arns` publica uma role por
+repositório de serviço. Cada role pode publicar somente no ECR daquele serviço
+e usar o EKS `AmazonEKSEditPolicy` no namespace `application_namespace`. O
+trust policy exige o OIDC subject imutável do repositório e a branch `main`;
+os workflows devem pedir `id-token: write` e assumir a role com OIDC. Não
+configure `AWS_ACCESS_KEY_ID` ou `AWS_SECRET_ACCESS_KEY` nos repositórios.
+
+A role do processador também recebe `s3:ListBucket` no bucket para manter o
+readiness atual baseado em `HeadBucket`; permissões de leitura e escrita de
+objetos permanecem limitadas aos prefixos necessários. Não é possível aplicar
+`s3:prefix` a esse `HeadBucket` sem alterar o processador.
+
+A permissão SES da role de `notification-service` só é criada quando
+`notification_ses_identity_arn` aponta para uma identidade SES verificada. O
+ADR-0012 e o código atual do serviço ainda usam SMTP; a policy SES deste módulo
+prepara a permissão da role para a integração com a API, mas não altera o
+serviço. Enquanto não houver uma identidade SES configurada, a role não recebe
+permissão de envio.
+
 O pipeline de Terraform será configurado na issue #6.
 
 ## Destruir e controlar custos
@@ -161,5 +191,6 @@ state expostas; o state contém metadados de infraestrutura.
 - `modules/cluster-autoscaler/`: IRSA, tags dos ASGs e chart Helm do Cluster Autoscaler.
 - `modules/api-gateway/`: HTTP API, JWT authorizer, VPC Link, NLB privado e
   Services NodePort para identity e video-api.
+- `modules/workload-iam/`: provider OIDC do GitHub, roles de deploy e IRSA dos serviços.
 - `modules/ecr/`: repositórios por serviço e políticas lifecycle.
 - `providers.tf`, `variables.tf`, `outputs.tf`, `versions.tf`: configuração da raiz.

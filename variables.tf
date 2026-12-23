@@ -11,7 +11,7 @@ variable "cluster_name" {
 }
 
 variable "application_namespace" {
-  description = "Kubernetes namespace for application workloads"
+  description = "Kubernetes namespace used by application service accounts and deploy roles"
   type        = string
   default     = "fiapx"
 }
@@ -47,6 +47,26 @@ variable "video_api_pod_selector" {
   type        = map(string)
   default = {
     app = "video-api"
+  }
+}
+
+variable "video_bucket_name" {
+  description = "Video storage bucket provisioned by fiapx-infra-db"
+  type        = string
+  default     = "fiapx-videos-dev"
+}
+
+variable "notification_ses_identity_arn" {
+  description = "Verified SES identity ARN allowed to send notification email; null disables SES sending permission"
+  type        = string
+  default     = null
+
+  validation {
+    condition = var.notification_ses_identity_arn == null || can(regex(
+      "^arn:[^:]+:ses:[^:]+:[0-9]{12}:identity/.+$",
+      var.notification_ses_identity_arn
+    ))
+    error_message = "notification_ses_identity_arn must be null or an SES identity ARN."
   }
 }
 

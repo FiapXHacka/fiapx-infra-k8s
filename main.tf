@@ -23,6 +23,19 @@ module "api_gateway" {
   video_api_pod_selector        = var.video_api_pod_selector
 }
 
+module "workload_iam" {
+  source = "./modules/workload-iam"
+
+  aws_region                    = var.aws_region
+  cluster_name                  = var.cluster_name
+  project_name                  = "fiapx"
+  application_namespace         = var.application_namespace
+  eks_oidc_provider             = module.kubernetes.oidc_provider
+  eks_oidc_provider_arn         = module.kubernetes.oidc_provider_arn
+  video_bucket_name             = var.video_bucket_name
+  notification_ses_identity_arn = var.notification_ses_identity_arn
+}
+
 module "cluster_autoscaler" {
   source = "./modules/cluster-autoscaler"
 
