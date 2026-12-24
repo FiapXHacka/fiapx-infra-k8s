@@ -27,3 +27,59 @@ output "cluster_autoscaler_role_arn" {
   description = "IRSA role used by Cluster Autoscaler"
   value       = module.cluster_autoscaler.role_arn
 }
+
+output "api_gateway_url" {
+  description = "Public URL of the HTTP API"
+  value       = module.api_gateway.api_endpoint
+}
+
+output "jwt_issuer_url" {
+  description = "Issuer URL that the identity service must set on access tokens"
+  value       = module.api_gateway.jwt_issuer_url
+}
+
+output "application_irsa_role_arns" {
+  description = "IRSA role ARNs keyed by Kubernetes service account"
+  value       = module.workload_iam.role_arns
+}
+
+output "application_service_accounts_manifest" {
+  description = "Kubernetes ServiceAccounts annotated with their IRSA roles"
+  value = yamlencode({
+    apiVersion = "v1"
+    kind       = "List"
+    items = [
+      for service, role_arn in module.workload_iam.role_arns : {
+        apiVersion = "v1"
+        kind       = "ServiceAccount"
+        metadata = {
+          name      = service
+          namespace = var.application_namespace
+          annotations = {
+            "eks.amazonaws.com/role-arn" = role_arn
+          }
+        }
+      }
+    ]
+  })
+}
+
+output "video_api_irsa_role_arn" {
+  description = "IRSA role ARN used by video-api and fiapx-infra-db"
+  value       = module.workload_iam.role_arns["video-api"]
+}
+
+output "video_processor_irsa_role_arn" {
+  description = "IRSA role ARN used by video-processor and fiapx-infra-db"
+  value       = module.workload_iam.role_arns["video-processor"]
+}
+
+output "identity_signing_key_secret_arn" {
+  description = "Secrets Manager ARN for the identity-service RSA signing key"
+  value       = module.workload_iam.identity_signing_key_secret_arn
+}
+
+output "github_actions_deploy_role_arns" {
+  description = "GitHub Actions role ARNs keyed by application repository"
+  value       = module.workload_iam.github_role_arns
+}

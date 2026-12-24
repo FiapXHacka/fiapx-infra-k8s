@@ -35,3 +35,23 @@ output "node_group_autoscaling_group_names" {
     name => one(group.node_group_autoscaling_group_names)
   }
 }
+
+output "vpc_id" {
+  description = "VPC containing the EKS cluster"
+  value       = module.vpc.vpc_id
+}
+
+output "vpc_cidr_block" {
+  description = "IPv4 CIDR block of the EKS VPC"
+  value       = module.vpc.vpc_cidr_block
+}
+
+output "private_subnet_ids" {
+  description = "Private subnet IDs used by the EKS cluster"
+  value       = module.vpc.private_subnets
+}
+
+output "node_security_group_id" {
+  description = "Security group attached to EKS worker nodes"
+  value       = module.eks.node_security_group_id
+}

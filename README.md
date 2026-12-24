@@ -10,8 +10,11 @@ Terraform: VPC, EKS, ECR, API Gateway + add-ons (RabbitMQ, Redis, KEDA, observab
 - EKS com managed node groups `general` (`t3.small`) e `processing`
   (`c7i-flex.large`, compute-optimized), com a taint
   `workload=processing:NoSchedule` no segundo.
-- Cluster Autoscaler com permissões IAM via IRSA e descoberta dos node groups por
-  tags nos Auto Scaling Groups.
+- HTTP API público com JWT authorizer, VPC Link e NLB privado para encaminhar
+  tráfego às APIs no EKS.
+- Cluster Autoscaler e serviços da aplicação com permissões IAM via IRSA.
+- GitHub Actions com OIDC, acesso ECR por repositório e deploy no namespace da
+  aplicação, sem access keys estáticas.
 - Repositórios ECR para `identity-service`, `video-api`, `video-processor` e
   `notification-service`, com scan no push e lifecycle para limitar imagens.
 
@@ -94,13 +97,69 @@ Os nomes são `fiapx/identity-service`,
 `fiapx/video-api`, `fiapx/video-processor` e `fiapx/notification-service`.
 Tags de imagem são imutáveis; publique cada build com uma tag única.
 
+O API Gateway publica a URL em `terraform output -raw api_gateway_url`. Configure
+`Auth__Issuer` do `identity-service` com o valor de
+`terraform output -raw jwt_issuer_url`, e mantenha o audience do token igual a
+`fiapx-api` (ou configure `jwt_audience`). Rotas `/auth`, `/.well-known` e
+`/health` são públicas; `/health` consulta `/health/ready` da `video-api`, e
+`/videos` exige JWT com esse issuer e audience.
+
+O NLB encaminha as portas NodePort `30080` e `30081` para os Services
+`identity-gateway` e `video-api-gateway` no namespace `application_namespace`.
+Os Services selecionam pods com os labels `app=identity-service` e
+`app=video-api`, configuráveis por `identity_service_pod_selector` e
+`video_api_pod_selector`. Faça os Deployments usarem esses labels e a porta de
+container `8080`. O NLB só aceita conexões do VPC Link; os NodePorts só aceitam
+tráfego do NLB.
+
+## IAM de workloads e GitHub Actions
+
+As roles IRSA e seus ARNs são publicados por `terraform output application_irsa_role_arns`.
+Depois do `terraform apply`, aplique as ServiceAccounts annotadas com as roles:
+
+```powershell
+terraform output -raw application_service_accounts_manifest | kubectl apply -f -
+```
+
+Os workloads devem usar `serviceAccountName` igual ao nome do serviço (`identity-service`,
+`video-api`, `video-processor` ou `notification-service`).
+
+Os outputs `video_api_irsa_role_arn` e `video_processor_irsa_role_arn` são usados
+como inputs do `fiapx-infra-db` para a política do bucket. Configure
+`video_bucket_name` com `terraform output -raw video_bucket_name` do repositório
+`fiapx-infra-db`. Associe cada workload à ServiceAccount correspondente:
+`identity-service`, `video-api`, `video-processor` ou `notification-service`,
+no namespace `application_namespace`.
+
+`terraform output github_actions_deploy_role_arns` publica uma role por
+repositório de serviço. Cada role pode publicar somente no ECR daquele serviço
+e usar o EKS `AmazonEKSEditPolicy` no namespace `application_namespace`. O
+trust policy exige o OIDC subject imutável do repositório e a branch `main`;
+os workflows devem pedir `id-token: write` e assumir a role com OIDC. Não
+configure `AWS_ACCESS_KEY_ID` ou `AWS_SECRET_ACCESS_KEY` nos repositórios.
+
+As roles IRSA da API e do processador recebem `s3:ListBucket` sem condição de
+prefixo. Isso é necessário para que `HeadObject` retorne `404` quando a chave
+consultada não existe; com `s3:prefix`, o S3 não consegue avaliar essa
+permissão para `HeadObject` e retorna `403`. Essa permissão também permite
+listar o bucket, portanto mantenha as permissões de leitura e escrita de
+objetos limitadas aos prefixos necessários.
+
+A role do `notification-service` usa a API SES com IRSA; configure
+`Email__Provider=Ses`, `Email__From` e `notification_ses_identity_arn` com uma
+identidade SES verificada. A policy concede `ses:SendEmail` somente para esse
+ARN; `notification_ses_identity_arn` é obrigatório no Terraform e deve ser
+fornecido por `TF_VAR_notification_ses_identity_arn`. Não são necessárias
+credenciais SMTP nem access keys estáticas.
+
 O pipeline de Terraform será configurado na issue #6.
 
 ## Destruir e controlar custos
 
-EKS (control plane), instâncias dos node groups e NAT Gateway geram custo
-recorrente enquanto existirem. Há também custos de armazenamento/transferência
-do ECR e do state S3. Use o ambiente AWS para testes integrados e gravação e
+EKS (control plane), instâncias dos node groups, NAT Gateway e NLB geram custo
+recorrente enquanto existirem; o API Gateway também pode gerar cobrança por
+requisição. Há também custos de armazenamento/transferência do ECR e do state
+S3. Use o ambiente AWS para testes integrados e gravação e
 destrua-o quando não estiver em uso. O node group `processing` mantém ao menos
 uma instância compute-optimized mesmo sem pods; o destroy é o que encerra esse
 custo de cluster, nodes e NAT. O valor efetivo depende da região, duração de
@@ -141,5 +200,8 @@ state expostas; o state contém metadados de infraestrutura.
 - `main.tf`: composição dos módulos, como na estrutura da fase 4.
 - `modules/kubernetes/`: VPC, endpoint S3, EKS e managed node groups.
 - `modules/cluster-autoscaler/`: IRSA, tags dos ASGs e chart Helm do Cluster Autoscaler.
+- `modules/api-gateway/`: HTTP API, JWT authorizer, VPC Link, NLB privado e
+  Services NodePort para identity e video-api.
+- `modules/workload-iam/`: provider OIDC do GitHub, roles de deploy e IRSA dos serviços.
 - `modules/ecr/`: repositórios por serviço e políticas lifecycle.
 - `providers.tf`, `variables.tf`, `outputs.tf`, `versions.tf`: configuração da raiz.
