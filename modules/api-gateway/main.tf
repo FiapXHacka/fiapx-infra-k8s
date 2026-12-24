@@ -23,6 +23,12 @@ locals {
       target_port   = 8080
       pod_selector  = var.video_api_pod_selector
     }
+    "notification-service" = {
+      listener_port = 82
+      node_port     = 30082
+      target_port   = 8080
+      pod_selector  = var.notification_service_pod_selector
+    }
   }
 
   all_routes = {
@@ -64,6 +70,20 @@ locals {
     videos_proxy = {
       route_key = "ANY /videos/{proxy+}"
       backend   = "video-api"
+      protected = true
+      burst     = 100
+      rate      = 50
+    }
+    me = {
+      route_key = "ANY /me"
+      backend   = "video-api"
+      protected = true
+      burst     = 100
+      rate      = 50
+    }
+    notifications = {
+      route_key = "GET /notifications"
+      backend   = "notification-service"
       protected = true
       burst     = 100
       rate      = 50
@@ -118,7 +138,7 @@ resource "aws_security_group" "vpc_link" {
 
   egress {
     from_port   = 80
-    to_port     = 81
+    to_port     = 82
     protocol    = "tcp"
     cidr_blocks = [var.vpc_cidr_block]
   }
@@ -137,14 +157,14 @@ resource "aws_security_group" "nlb" {
 
   ingress {
     from_port       = 80
-    to_port         = 81
+    to_port         = 82
     protocol        = "tcp"
     security_groups = [aws_security_group.vpc_link.id]
   }
 
   egress {
     from_port   = 30080
-    to_port     = 30081
+    to_port     = 30082
     protocol    = "tcp"
     cidr_blocks = [var.vpc_cidr_block]
   }
@@ -162,7 +182,7 @@ resource "aws_security_group_rule" "node_ports_from_nlb" {
   security_group_id        = var.node_security_group_id
   source_security_group_id = aws_security_group.nlb.id
   from_port                = 30080
-  to_port                  = 30081
+  to_port                  = 30082
   protocol                 = "tcp"
 }
 
@@ -313,12 +333,14 @@ resource "aws_apigatewayv2_stage" "default" {
   access_log_settings {
     destination_arn = aws_cloudwatch_log_group.api_gateway.arn
     format = jsonencode({
-      requestId      = "$context.requestId"
-      requestTime    = "$context.requestTime"
-      routeKey       = "$context.routeKey"
-      sourceIp       = "$context.identity.sourceIp"
-      status         = "$context.status"
-      responseLength = "$context.responseLength"
+      requestId               = "$context.requestId"
+      requestTime             = "$context.requestTime"
+      routeKey                = "$context.routeKey"
+      sourceIp                = "$context.identity.sourceIp"
+      status                  = "$context.status"
+      responseLength          = "$context.responseLength"
+      integrationErrorMessage = "$context.integrationErrorMessage"
+      integrationLatency      = "$context.integrationLatency"
     })
   }
 

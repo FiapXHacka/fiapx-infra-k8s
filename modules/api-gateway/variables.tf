@@ -4,7 +4,7 @@ variable "cluster_name" {
 }
 
 variable "application_namespace" {
-  description = "Kubernetes namespace containing identity and video-api workloads"
+  description = "Kubernetes namespace containing application workloads"
   type        = string
 }
 
@@ -44,7 +44,7 @@ variable "jwt_issuer_url" {
 }
 
 variable "enable_jwt_authorizer" {
-  description = "Enable protected video routes after the identity discovery endpoint is available"
+  description = "Enable protected API routes after the identity discovery endpoint is available"
   type        = bool
   default     = true
 }
@@ -56,5 +56,10 @@ variable "identity_service_pod_selector" {
 
 variable "video_api_pod_selector" {
   description = "Pod labels selected by the video-api NodePort Service"
+  type        = map(string)
+}
+
+variable "notification_service_pod_selector" {
+  description = "Pod labels selected by the notification-service NodePort Service"
   type        = map(string)
 }

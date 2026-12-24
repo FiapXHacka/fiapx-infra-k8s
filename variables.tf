@@ -29,7 +29,7 @@ variable "jwt_issuer_url" {
 }
 
 variable "enable_jwt_authorizer" {
-  description = "Enable protected video routes after identity discovery is available"
+  description = "Enable protected API routes after identity discovery is available"
   type        = bool
   default     = true
 }
@@ -38,7 +38,7 @@ variable "identity_service_pod_selector" {
   description = "Pod labels selected by the identity NodePort Service"
   type        = map(string)
   default = {
-    app = "identity-service"
+    "app.kubernetes.io/name" = "identity-service"
   }
 }
 
@@ -46,7 +46,15 @@ variable "video_api_pod_selector" {
   description = "Pod labels selected by the video-api NodePort Service"
   type        = map(string)
   default = {
-    app = "video-api"
+    "app.kubernetes.io/name" = "video-api"
+  }
+}
+
+variable "notification_service_pod_selector" {
+  description = "Pod labels selected by the notification-service NodePort Service"
+  type        = map(string)
+  default = {
+    "app.kubernetes.io/name" = "notification-service"
   }
 }
 
