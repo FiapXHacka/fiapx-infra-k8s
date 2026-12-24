@@ -138,10 +138,12 @@ trust policy exige o OIDC subject imutável do repositório e a branch `main`;
 os workflows devem pedir `id-token: write` e assumir a role com OIDC. Não
 configure `AWS_ACCESS_KEY_ID` ou `AWS_SECRET_ACCESS_KEY` nos repositórios.
 
-O readiness do processador lista no máximo um objeto sob `uploads/`; tanto a
-policy da role IRSA quanto a bucket policy limitam `s3:ListBucket` a esse
-prefixo. As permissões de leitura e escrita de objetos também são limitadas
-aos prefixos necessários.
+As roles IRSA da API e do processador recebem `s3:ListBucket` sem condição de
+prefixo. Isso é necessário para que `HeadObject` retorne `404` quando a chave
+consultada não existe; com `s3:prefix`, o S3 não consegue avaliar essa
+permissão para `HeadObject` e retorna `403`. Essa permissão também permite
+listar o bucket, portanto mantenha as permissões de leitura e escrita de
+objetos limitadas aos prefixos necessários.
 
 A role do `notification-service` usa a API SES com IRSA; configure
 `Email__Provider=Ses`, `Email__From` e `notification_ses_identity_arn` com uma

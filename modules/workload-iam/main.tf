@@ -193,6 +193,12 @@ resource "aws_iam_role_policy" "video_api" {
     Version = "2012-10-17"
     Statement = [
       {
+        Sid      = "ListBucketForHeadObject"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = "arn:${data.aws_partition.current.partition}:s3:::${var.video_bucket_name}"
+      },
+      {
         Sid      = "UploadAndConfirmVideo"
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject"]
@@ -221,15 +227,10 @@ resource "aws_iam_role_policy" "video_processor" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "CheckUploadsPrefix"
+        Sid      = "ListBucketForHeadObject"
         Effect   = "Allow"
         Action   = ["s3:ListBucket"]
         Resource = "arn:${data.aws_partition.current.partition}:s3:::${var.video_bucket_name}"
-        Condition = {
-          StringLike = {
-            "s3:prefix" = ["uploads/", "uploads/*"]
-          }
-        }
       },
       {
         Sid    = "ReadUploadsAndExistingResults"
