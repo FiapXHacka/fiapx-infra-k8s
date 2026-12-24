@@ -27,3 +27,13 @@ output "cluster_autoscaler_role_arn" {
   description = "IRSA role used by Cluster Autoscaler"
   value       = module.cluster_autoscaler.role_arn
 }
+
+output "api_gateway_url" {
+  description = "Public URL of the HTTP API"
+  value       = module.api_gateway.api_endpoint
+}
+
+output "jwt_issuer_url" {
+  description = "Issuer URL that the identity service must set on access tokens"
+  value       = module.api_gateway.jwt_issuer_url
+}
