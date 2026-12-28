@@ -6,6 +6,24 @@ module "kubernetes" {
   cluster_endpoint_public_access_cidrs = var.cluster_endpoint_public_access_cidrs
 }
 
+module "api_gateway" {
+  source = "./modules/api-gateway"
+
+  cluster_name                      = var.cluster_name
+  application_namespace             = var.application_namespace
+  vpc_id                            = module.kubernetes.vpc_id
+  vpc_cidr_block                    = module.kubernetes.vpc_cidr_block
+  private_subnet_ids                = module.kubernetes.private_subnet_ids
+  node_security_group_id            = module.kubernetes.node_security_group_id
+  general_node_group_asg_name       = module.kubernetes.node_group_autoscaling_group_names["general"]
+  jwt_audience                      = var.jwt_audience
+  jwt_issuer_url                    = var.jwt_issuer_url
+  enable_jwt_authorizer             = var.enable_jwt_authorizer
+  identity_service_pod_selector     = var.identity_service_pod_selector
+  video_api_pod_selector            = var.video_api_pod_selector
+  notification_service_pod_selector = var.notification_service_pod_selector
+}
+
 module "cluster_autoscaler" {
   source = "./modules/cluster-autoscaler"
 
