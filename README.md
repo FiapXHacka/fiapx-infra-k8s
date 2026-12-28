@@ -143,8 +143,10 @@ no namespace `application_namespace`.
 `terraform output github_actions_deploy_role_arns` publica uma role por
 repositório de serviço. Cada role pode publicar somente no ECR daquele serviço
 e usar o EKS `AmazonEKSEditPolicy` no namespace `application_namespace`. O
-trust policy exige o OIDC subject imutável do repositório e a branch `main`;
-os workflows devem pedir `id-token: write` e assumir a role com OIDC. Não
+trust policy exige o OIDC subject imutável do repositório no environment `aws`
+(`...:environment:aws`), que os workflows de deploy declaram; configure esse
+environment com required reviewers e restrito à branch `main`. Os workflows
+devem pedir `id-token: write` e assumir a role com OIDC. Não
 configure `AWS_ACCESS_KEY_ID` ou `AWS_SECRET_ACCESS_KEY` nos repositórios.
 
 As roles IRSA da API e do processador recebem `s3:ListBucket` sem condição de
