@@ -14,7 +14,7 @@ resource "helm_release" "kube_prometheus_stack" {
   name       = "kube-prometheus-stack"
   repository = "https://prometheus-community.github.io/helm-charts"
   chart      = "kube-prometheus-stack"
-  version    = "96.11.0"
+  version    = "96.2.1"
   namespace  = kubernetes_namespace.observability.metadata[0].name
   timeout    = 600
 
@@ -43,7 +43,7 @@ resource "helm_release" "loki" {
   name       = "loki"
   repository = "https://grafana-community.github.io/helm-charts"
   chart      = "loki"
-  version    = "22.8.0"
+  version    = "22.0.1"
   namespace  = kubernetes_namespace.observability.metadata[0].name
 
   values = [file("${path.module}/values/loki.yaml")]
