@@ -11,8 +11,9 @@ Terraform: VPC, EKS, ECR, API Gateway + add-ons (RabbitMQ, Redis, KEDA, observab
   (`c7i-flex.large`, compute-optimized), com a taint
   `workload=processing:NoSchedule` no segundo.
 - HTTP API público com JWT authorizer, VPC Link e NLB privado para encaminhar
-  tráfego às APIs no EKS.
-- Cluster Autoscaler e serviços da aplicação com permissões IAM via IRSA.
+  tráfego às APIs no EKS, incluindo consulta autenticada de notificações.
+- Cluster Autoscaler e serviços da aplicação com permissões IAM via IRSA, com
+  descoberta dos node groups por tags nos Auto Scaling Groups.
 - GitHub Actions com OIDC, acesso ECR por repositório e deploy no namespace da
   aplicação, sem access keys estáticas.
 - Repositórios ECR para `identity-service`, `video-api`, `video-processor` e
@@ -102,15 +103,23 @@ O API Gateway publica a URL em `terraform output -raw api_gateway_url`. Configur
 `terraform output -raw jwt_issuer_url`, e mantenha o audience do token igual a
 `fiapx-api` (ou configure `jwt_audience`). Rotas `/auth`, `/.well-known` e
 `/health` são públicas; `/health` consulta `/health/ready` da `video-api`, e
-`/videos` exige JWT com esse issuer e audience.
+`/videos`, `/me` e `GET /notifications` exigem JWT com esse issuer e audience.
+`GET /notifications` retorna as notificações do usuário identificado pelo claim
+`sub`.
 
-O NLB encaminha as portas NodePort `30080` e `30081` para os Services
-`identity-gateway` e `video-api-gateway` no namespace `application_namespace`.
-Os Services selecionam pods com os labels `app=identity-service` e
-`app=video-api`, configuráveis por `identity_service_pod_selector` e
-`video_api_pod_selector`. Faça os Deployments usarem esses labels e a porta de
-container `8080`. O NLB só aceita conexões do VPC Link; os NodePorts só aceitam
-tráfego do NLB.
+O NLB encaminha as portas NodePort `30080`, `30081` e `30082` para os Services
+`identity-gateway`, `video-api-gateway` e `notification-service-gateway` no
+namespace `application_namespace`.
+Por padrão, os Services selecionam pods com os labels
+`app.kubernetes.io/name=identity-service` e
+`app.kubernetes.io/name=video-api`, correspondentes aos manifests. O seletor
+`notification_service_pod_selector` espera
+`app.kubernetes.io/name=notification-service` por padrão e pode ser ajustado
+para corresponder ao Deployment. Os seletores de identity e video-api também
+podem ser configurados por `identity_service_pod_selector` e
+`video_api_pod_selector`. Todos os Deployments devem usar os labels
+correspondentes e a porta de container `8080`. O NLB só aceita conexões do VPC
+Link; os NodePorts só aceitam tráfego do NLB.
 
 ## IAM de workloads e GitHub Actions
 
@@ -201,6 +210,7 @@ state expostas; o state contém metadados de infraestrutura.
 - `modules/kubernetes/`: VPC, endpoint S3, EKS e managed node groups.
 - `modules/cluster-autoscaler/`: IRSA, tags dos ASGs e chart Helm do Cluster Autoscaler.
 - `modules/api-gateway/`: HTTP API, JWT authorizer, VPC Link, NLB privado e
+  Services NodePort para identity, video-api e notification-service.
   Services NodePort para identity e video-api.
 - `modules/workload-iam/`: provider OIDC do GitHub, roles de deploy e IRSA dos serviços.
 - `modules/ecr/`: repositórios por serviço e políticas lifecycle.
