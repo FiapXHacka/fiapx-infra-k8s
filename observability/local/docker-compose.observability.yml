@@ -1,0 +1,13 @@
+# Adds the FIAP X dashboards and alerts to the local environment of the fiapx repository.
+# Run from ../fiapx (paths are relative to the first compose file):
+#
+#   docker compose -f docker-compose.yml \
+#     -f ../fiapx-infra-k8s/observability/local/docker-compose.observability.yml \
+#     --profile apps up -d --build
+services:
+  otel-lgtm:
+    volumes:
+      - ../fiapx-infra-k8s/observability/local/prometheus.yaml:/otel-lgtm/prometheus.yaml:ro
+      - ../fiapx-infra-k8s/observability/local/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/fiapx.yaml:ro
+      - ../fiapx-infra-k8s/observability/rules:/etc/fiapx/rules:ro
+      - ../fiapx-infra-k8s/observability/dashboards:/etc/fiapx/dashboards:ro

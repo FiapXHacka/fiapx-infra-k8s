@@ -1,0 +1,68 @@
+# Prometheus rules for the FIAP X platform (ADR-0015).
+# Loaded as is by the local otel-lgtm container; EKS will load the same file through kube-prometheus-stack.
+groups:
+  - name: fiapx-videos
+    interval: 30s
+    rules:
+      # increase() ignores the first value of a new series. KEDA keeps creating worker pods and each one starts
+      # new counters, so series younger than the window are counted by their raw value instead.
+      # The duration histogram is recorded once per successful video, so its count is the number of completed videos.
+      - record: fiapx:videos_completed:increase5m
+        expr: |
+          sum(
+            (fiapx_video_processing_duration_seconds_count unless fiapx_video_processing_duration_seconds_count offset 5m)
+            or increase(fiapx_video_processing_duration_seconds_count[5m])
+          )
+      - record: fiapx:videos_failed:increase5m
+        expr: |
+          sum by (error_code) (
+            (fiapx_videos_failed_total unless fiapx_videos_failed_total offset 5m)
+            or increase(fiapx_videos_failed_total[5m])
+          )
+      # No result when nothing was processed in the window.
+      - record: fiapx:videos_failed:ratio5m
+        expr: |
+          (sum(fiapx:videos_failed:increase5m) or vector(0))
+          /
+          (
+            ((sum(fiapx:videos_failed:increase5m) or vector(0)) + (sum(fiapx:videos_completed:increase5m) or vector(0)))
+            > 0
+          )
+
+  - name: fiapx-alerts
+    interval: 30s
+    rules:
+      - alert: FiapxDeadLetterQueueNotEmpty
+        expr: sum by (queue) (rabbitmq_queue_messages{queue=~".+[.]dlq"}) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.queue }} has {{ $value }} message(s)"
+          description: Messages exhausted their delivery attempts. Inspect the queue and the consumer logs.
+
+      # The worker consumes its own DLQ, so messages can leave it between two scrapes and the alert above can miss them.
+      - alert: FiapxVideoAttemptsExhausted
+        expr: sum(fiapx:videos_failed:increase5m{error_code="MAX_ATTEMPTS_EXCEEDED"}) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: Videos were dead-lettered in the last 5 minutes
+          description: The worker reported MAX_ATTEMPTS_EXCEEDED for {{ $value | humanize }} video(s).
+
+      - alert: FiapxVideoQueueBacklog
+        expr: sum by (queue) (rabbitmq_queue_messages_ready{queue="video-processor.video-uploaded"}) > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} videos are waiting to be processed"
+          description: The backlog stayed above 50 for 5 minutes. Check the KEDA ScaledObject and the processing nodes.
+
+      - alert: FiapxVideoFailureRateHigh
+        expr: fiapx:videos_failed:ratio5m > 0.10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the videos are failing"
+          description: The failure rate stayed above 10% for 5 minutes. See the failures by error code in the dashboard.

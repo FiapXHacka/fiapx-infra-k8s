@@ -121,6 +121,33 @@ Link; os NodePorts só aceitam tráfego do NLB.
 
 O pipeline de Terraform será configurado na issue #6.
 
+## Observabilidade
+
+Dashboards e alertas versionados ([ADR-0015](https://github.com/FiapXHacka/fiapx/blob/main/docs/adr/0015-observabilidade-opentelemetry.md)):
+
+- `observability/dashboards/fiapx-platform.json`: vídeos/min, falhas por código, duração p95, fila, DLQ e réplicas do worker.
+- `observability/rules/fiapx.rules.yaml`: alertas de DLQ > 0, tentativas esgotadas, fila > 50 por 5 min e taxa de falha > 10% por 5 min.
+- `observability/local/`: liga os arquivos acima ao `otel-lgtm` do Compose.
+
+Para usar localmente, com o repositório `fiapx` clonado ao lado deste e o `.env` criado:
+
+```bash
+cd ../fiapx
+docker compose -f docker-compose.yml \
+  -f ../fiapx-infra-k8s/observability/local/docker-compose.observability.yml \
+  --profile apps up -d --build
+```
+
+O dashboard fica em <http://localhost:3000/d/fiapx-platform> (`admin` / `admin`). Os painéis de réplicas só têm
+dados no Kubernetes. Os alertas são avaliados pelo Prometheus; nenhum canal de notificação está configurado.
+
+Testes das regras:
+
+```bash
+docker run --rm -v "$PWD/observability/rules:/rules:ro" -w /rules \
+  --entrypoint /otel-lgtm/prometheus/promtool grafana/otel-lgtm:0.41.1 test rules fiapx.rules.test.yaml
+```
+
 ## Destruir e controlar custos
 
 EKS (control plane), instâncias dos node groups, NAT Gateway e NLB geram custo

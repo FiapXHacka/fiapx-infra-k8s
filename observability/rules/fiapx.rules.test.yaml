@@ -1,0 +1,107 @@
+# promtool test rules fiapx.rules.test.yaml
+rule_files:
+  - fiapx.rules.yaml
+
+evaluation_interval: 30s
+
+tests:
+  - name: dead-letter queue alerts at once, work queues do not count
+    interval: 30s
+    input_series:
+      - series: rabbitmq_queue_messages{queue="video-api.video-status.dlq"}
+        values: 0x3 1x10
+      - series: rabbitmq_queue_messages{queue="video-api.video-status"}
+        values: 9x14
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: FiapxDeadLetterQueueNotEmpty
+      - eval_time: 2m
+        alertname: FiapxDeadLetterQueueNotEmpty
+        exp_alerts:
+          - exp_labels: { severity: critical, queue: video-api.video-status.dlq }
+            exp_annotations:
+              summary: video-api.video-status.dlq has 1 message(s)
+              description: Messages exhausted their delivery attempts. Inspect the queue and the consumer logs.
+
+  - name: a single dead-lettered video on a brand new pod is noticed
+    interval: 30s
+    input_series:
+      - series: fiapx_videos_failed_total{instance="pod-a", error_code="MAX_ATTEMPTS_EXCEEDED"}
+        values: _x20 1x30
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: FiapxVideoAttemptsExhausted
+      - eval_time: 11m
+        alertname: FiapxVideoAttemptsExhausted
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: Videos were dead-lettered in the last 5 minutes
+              description: The worker reported MAX_ATTEMPTS_EXCEEDED for 1 video(s).
+      - eval_time: 20m
+        alertname: FiapxVideoAttemptsExhausted
+
+  - name: backlog needs more than 50 messages for 5 minutes
+    interval: 30s
+    input_series:
+      - series: rabbitmq_queue_messages_ready{queue="video-processor.video-uploaded"}
+        values: 50x20 51x20
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: FiapxVideoQueueBacklog
+      - eval_time: 14m
+        alertname: FiapxVideoQueueBacklog
+      - eval_time: 16m
+        alertname: FiapxVideoQueueBacklog
+        exp_alerts:
+          - exp_labels: { severity: warning, queue: video-processor.video-uploaded }
+            exp_annotations:
+              summary: 51 videos are waiting to be processed
+              description: The backlog stayed above 50 for 5 minutes. Check the KEDA ScaledObject and the processing nodes.
+
+  - name: completed videos of pods created by a scale-out are all counted
+    interval: 30s
+    input_series:
+      - series: fiapx_video_processing_duration_seconds_count{instance="pod-a"}
+        values: 2x10
+      - series: fiapx_video_processing_duration_seconds_count{instance="pod-b"}
+        values: _x4 3x6
+    promql_expr_test:
+      - expr: fiapx:videos_completed:increase5m
+        eval_time: 4m
+        exp_samples:
+          - labels: fiapx:videos_completed:increase5m
+            value: 5
+
+  - name: failure rate above 10% for 5 minutes
+    interval: 30s
+    input_series:
+      - series: fiapx_video_processing_duration_seconds_count{instance="pod-a"}
+        values: 0+8x60
+      - series: fiapx_videos_failed_total{instance="pod-a", error_code="INVALID_VIDEO"}
+        values: 0+2x60
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: FiapxVideoFailureRateHigh
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: 20% of the videos are failing
+              description: The failure rate stayed above 10% for 5 minutes. See the failures by error code in the dashboard.
+
+  - name: failure rate below 10% and an idle platform stay silent
+    interval: 30s
+    input_series:
+      - series: fiapx_video_processing_duration_seconds_count{instance="pod-a"}
+        values: 0+19x40 760x40
+      - series: fiapx_videos_failed_total{instance="pod-a", error_code="INVALID_VIDEO"}
+        values: 0+1x40 40x40
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: FiapxVideoFailureRateHigh
+      - eval_time: 38m
+        alertname: FiapxVideoFailureRateHigh
+    promql_expr_test:
+      - expr: fiapx:videos_failed:ratio5m
+        eval_time: 38m
+        exp_samples: []
