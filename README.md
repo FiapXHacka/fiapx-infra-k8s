@@ -7,7 +7,7 @@ Terraform: VPC, EKS, ECR, API Gateway + add-ons (RabbitMQ, Redis, KEDA, observab
 - VPC `10.0.0.0/16` em duas AZs, com subnets públicas e privadas.
 - Um NAT Gateway compartilhado e um VPC Gateway Endpoint para S3 associado às
   route tables privadas.
-- EKS com managed node groups `general` (`t3.small`) e `processing`
+- EKS com managed node groups `general` (`m7i-flex.large`) e `processing`
   (`c7i-flex.large`, compute-optimized), com a taint
   `workload=processing:NoSchedule` no segundo.
 - HTTP API público com JWT authorizer, VPC Link e NLB privado para encaminhar
@@ -141,7 +141,20 @@ docker compose -f docker-compose.yml \
 O dashboard fica em <http://localhost:3000/d/fiapx-platform> (`admin` / `admin`). Os painéis de réplicas só têm
 dados no Kubernetes. Os alertas são avaliados pelo Prometheus; nenhum canal de notificação está configurado.
 
-Testes das regras:
+### No EKS
+
+O módulo `modules/observability` instala no namespace `observability`: `kube-prometheus-stack`, Loki, Tempo e um
+OpenTelemetry Collector por nó. Os serviços enviam OTLP para
+`http://otel-collector.observability.svc.cluster.local:4317`; o Collector também lê os logs JSON do `video-processor`.
+
+- Os dados ficam em armazenamento efêmero e se perdem se os pods forem recriados.
+- O Grafana não é exposto na internet. Os comandos de acesso (usuário `admin`) saem de
+  `terraform output -raw grafana_port_forward_command` e `terraform output -raw grafana_password_command`.
+- O RabbitMQ é lido em `rabbitmq_metrics_target` (padrão `rabbitmq.fiapx.svc.cluster.local:15692`, plugin
+  Prometheus habilitado).
+
+### Testes das regras
+
 
 ```bash
 docker run --rm -v "$PWD/observability/rules:/rules:ro" -w /rules \
@@ -196,5 +209,6 @@ state expostas; o state contém metadados de infraestrutura.
 - `modules/cluster-autoscaler/`: IRSA, tags dos ASGs e chart Helm do Cluster Autoscaler.
 - `modules/api-gateway/`: HTTP API, JWT authorizer, VPC Link, NLB privado e
   Services NodePort para identity, video-api e notification-service.
+- `modules/observability/`: Prometheus, Grafana, Loki, Tempo e OpenTelemetry Collector via Helm.
 - `modules/ecr/`: repositórios por serviço e políticas lifecycle.
 - `providers.tf`, `variables.tf`, `outputs.tf`, `versions.tf`: configuração da raiz.

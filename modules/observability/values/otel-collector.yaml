@@ -1,0 +1,76 @@
+# One Collector per node: receives OTLP from the pods of the node and reads the worker log files.
+mode: daemonset
+# The services send OTLP to otel-collector.observability.svc.cluster.local:4317.
+fullnameOverride: otel-collector
+image:
+  repository: otel/opentelemetry-collector-k8s
+service:
+  enabled: true
+tolerations:
+  - key: workload
+    value: processing
+    effect: NoSchedule
+    operator: Equal
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 256Mi }
+ports:
+  jaeger-compact: { enabled: false }
+  jaeger-thrift: { enabled: false }
+  jaeger-grpc: { enabled: false }
+  zipkin: { enabled: false }
+presets:
+  kubernetesAttributes:
+    enabled: true
+  logsCollection:
+    enabled: true
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+    file_log:
+      # The .NET services send their logs over OTLP; only the Go worker logs just to stdout.
+      include: [/var/log/pods/fiapx_video-processor-*/*/*.log]
+  processors:
+    # Replicas of the same service would write to the same series without a per-pod instance.
+    transform/instance:
+      error_mode: ignore
+      metric_statements:
+        - context: resource
+          statements:
+            - set(attributes["service.instance.id"], attributes["k8s.pod.name"]) where attributes["k8s.pod.name"] != nil
+    # The worker writes JSON lines: expose trace_id and level. Only log files have log.iostream.
+    transform/worker-logs:
+      error_mode: ignore
+      log_statements:
+        - context: log
+          conditions:
+            - attributes["log.iostream"] != nil
+          statements:
+            - merge_maps(attributes, ParseJSON(body), "upsert") where IsMatch(body, "^\\{")
+            - set(severity_text, attributes["level"]) where attributes["level"] != nil
+  exporters:
+    otlp_http/prometheus:
+      endpoint: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/otlp
+      tls: { insecure: true }
+    otlp_http/loki:
+      endpoint: http://loki.observability.svc.cluster.local:3100/otlp
+      tls: { insecure: true }
+    otlp_grpc/tempo:
+      endpoint: tempo.observability.svc.cluster.local:4317
+      tls: { insecure: true }
+  service:
+    pipelines:
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, transform/instance, batch]
+        exporters: [otlp_http/prometheus]
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, transform/worker-logs, batch]
+        exporters: [otlp_http/loki]
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlp_grpc/tempo]

@@ -1,0 +1,78 @@
+# No notification channel exists yet: alerts are visible in Prometheus and Grafana.
+alertmanager:
+  enabled: false
+
+# EKS does not expose the control plane components.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 50m, memory: 96Mi }
+    limits: { memory: 256Mi }
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    evaluationInterval: 30s
+    resources:
+      requests: { cpu: 200m, memory: 768Mi }
+      limits: { memory: 2Gi }
+    # Metrics arrive from the Collector over OTLP, with the same labels as the local otel-lgtm container.
+    enableOTLPReceiver: true
+    otlp:
+      keepIdentifyingResourceAttributes: true
+      promoteResourceAttributes:
+        - service.instance.id
+        - service.name
+        - k8s.namespace.name
+        - k8s.pod.name
+        - k8s.deployment.name
+    tsdb:
+      outOfOrderTimeWindow: 10m
+
+grafana:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 768Mi }
+  sidecar:
+    datasources:
+      alertmanager:
+        enabled: false
+      exemplarTraceIdDestinations:
+        datasourceUid: tempo
+        traceIdLabelName: trace_id
+  additionalDataSources:
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.observability.svc.cluster.local:3200
+      jsonData:
+        tracesToLogsV2:
+          datasourceUid: loki
+          customQuery: true
+          query: '{${__tags}} | trace_id = "${__trace.traceId}"'
+          tags:
+            - key: service.name
+              value: service_name
+        nodeGraph:
+          enabled: true
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.observability.svc.cluster.local:3100
+      jsonData:
+        derivedFields:
+          - name: trace_id
+            matcherType: label
+            matcherRegex: trace_id
+            url: "${__value.raw}"
+            datasourceUid: tempo
