@@ -1,0 +1,4 @@
+apiVersion: v2
+name: secret-store
+description: ClusterSecretStore for AWS Secrets Manager
+version: 0.1.0

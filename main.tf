@@ -35,6 +35,28 @@ module "cluster_autoscaler" {
   node_group_autoscaling_group_names = module.kubernetes.node_group_autoscaling_group_names
 }
 
+module "cluster_addons" {
+  source = "./modules/cluster-addons"
+
+  namespace = var.application_namespace
+
+  # The namespace is created by the api_gateway module.
+  depends_on = [module.kubernetes, module.api_gateway]
+}
+
+module "external_secrets" {
+  source = "./modules/external-secrets"
+
+  cluster_name            = module.kubernetes.cluster_name
+  aws_region              = var.aws_region
+  oidc_provider           = module.kubernetes.oidc_provider
+  oidc_provider_arn       = module.kubernetes.oidc_provider_arn
+  rabbitmq_uris           = module.cluster_addons.rabbitmq_uris
+  redis_connection_string = module.cluster_addons.redis_connection_string
+
+  depends_on = [module.kubernetes]
+}
+
 module "ecr" {
   source = "./modules/ecr"
 
