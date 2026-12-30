@@ -170,22 +170,6 @@ resource "aws_iam_role" "workload" {
   })
 }
 
-resource "aws_iam_role_policy" "identity_service" {
-  name = "${var.cluster_name}-identity-service-secrets"
-  role = aws_iam_role.workload["identity-service"].id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect = "Allow"
-      Action = ["secretsmanager:GetSecretValue"]
-      Resource = [
-        "arn:${data.aws_partition.current.partition}:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${var.project_name}/identity-service/database-*",
-        aws_secretsmanager_secret.identity_signing_key.arn,
-      ]
-    }]
-  })
-}
-
 resource "aws_iam_role_policy" "video_api" {
   name = "${var.cluster_name}-video-api-storage"
   role = aws_iam_role.workload["video-api"].id
@@ -209,12 +193,6 @@ resource "aws_iam_role_policy" "video_api" {
         Effect   = "Allow"
         Action   = ["s3:GetObject"]
         Resource = "arn:${data.aws_partition.current.partition}:s3:::${var.video_bucket_name}/results/*"
-      },
-      {
-        Sid      = "ReadDatabaseCredentials"
-        Effect   = "Allow"
-        Action   = ["secretsmanager:GetSecretValue"]
-        Resource = "arn:${data.aws_partition.current.partition}:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${var.project_name}/video-api/database-*"
       },
     ]
   })
@@ -252,19 +230,6 @@ resource "aws_iam_role_policy" "video_processor" {
         Resource = "arn:${data.aws_partition.current.partition}:s3:::${var.video_bucket_name}/results/*"
       },
     ]
-  })
-}
-
-resource "aws_iam_role_policy" "notification_service_database" {
-  name = "${var.cluster_name}-notification-service-database"
-  role = aws_iam_role.workload["notification-service"].id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["secretsmanager:GetSecretValue"]
-      Resource = "arn:${data.aws_partition.current.partition}:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${var.project_name}/notification-service/database-*"
-    }]
   })
 }
 

@@ -133,6 +133,10 @@ terraform output -raw application_service_accounts_manifest | kubectl apply -f -
 Os workloads devem usar `serviceAccountName` igual ao nome do serviço (`identity-service`,
 `video-api`, `video-processor` ou `notification-service`).
 
+Depois de aplicar os add-ons (#12), o External Secrets Operator lê o Secrets Manager
+com a própria role IRSA. As roles dos workloads não recebem `secretsmanager:GetSecretValue`;
+aguarde o `ClusterSecretStore` `aws-secretsmanager` ficar pronto antes de implantar os serviços.
+
 Os outputs `video_api_irsa_role_arn` e `video_processor_irsa_role_arn` são usados
 como inputs do `fiapx-infra-db` para a política do bucket. Configure
 `video_bucket_name` com `terraform output -raw video_bucket_name` do repositório
