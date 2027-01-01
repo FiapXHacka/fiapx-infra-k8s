@@ -48,6 +48,15 @@ module "cluster_autoscaler" {
   node_group_autoscaling_group_names = module.kubernetes.node_group_autoscaling_group_names
 }
 
+module "observability" {
+  source = "./modules/observability"
+
+  rabbitmq_metrics_target = var.rabbitmq_metrics_target
+
+  # Cluster access, nodes and add-ons must exist before the Helm releases.
+  depends_on = [module.kubernetes]
+}
+
 module "ecr" {
   source = "./modules/ecr"
 

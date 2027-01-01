@@ -38,6 +38,16 @@ output "jwt_issuer_url" {
   value       = module.api_gateway.jwt_issuer_url
 }
 
+output "grafana_port_forward_command" {
+  description = "Command to open Grafana at http://localhost:3001"
+  value       = "kubectl -n ${module.observability.namespace} port-forward svc/kube-prometheus-stack-grafana 3001:80"
+}
+
+output "grafana_password_command" {
+  description = "Command to read the password of the Grafana admin user"
+  value       = "kubectl -n ${module.observability.namespace} get secret kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | base64 -d"
+}
+
 output "application_irsa_role_arns" {
   description = "IRSA role ARNs keyed by Kubernetes service account"
   value       = module.workload_iam.role_arns

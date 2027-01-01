@@ -99,3 +99,9 @@ variable "ecr_repository_names" {
     "fiapx/notification-service",
   ]
 }
+
+variable "rabbitmq_metrics_target" {
+  description = "host:port of the RabbitMQ Prometheus plugin scraped by Prometheus"
+  type        = string
+  default     = "rabbitmq.fiapx.svc.cluster.local:15692"
+}

@@ -1,0 +1,10 @@
+# Single pod on ephemeral storage, same reason as Loki.
+fullnameOverride: tempo
+tempo:
+  retention: 48h
+  reportingEnabled: false
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+persistence:
+  enabled: false
