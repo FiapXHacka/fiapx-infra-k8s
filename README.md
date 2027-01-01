@@ -169,6 +169,36 @@ credenciais SMTP nem access keys estáticas.
 
 O pipeline de Terraform será configurado na issue #6.
 
+## Add-ons do cluster
+
+O módulo `modules/cluster-addons` instala no namespace da aplicação:
+
+- **RabbitMQ** (`rabbitmq:5672`): StatefulSet de uma réplica com volume gp3, plugin Prometheus na porta `15692` e a
+  topologia de [04-mensageria](https://github.com/FiapXHacka/fiapx/blob/main/docs/architecture/04-mensageria.md).
+  `modules/cluster-addons/files/definitions.json` é o `local/rabbitmq/definitions.json` do repositório `fiapx` sem os
+  usuários: mudanças na topologia precisam ser feitas nos dois.
+- **Redis** (`redis:6379`): com senha e sem volume, porque é descartável
+  ([ADR-0010](https://github.com/FiapXHacka/fiapx/blob/main/docs/adr/0010-redis-cache-e-rate-limit.md)).
+- **KEDA**, no namespace `keda`.
+
+O módulo `modules/external-secrets` grava as conexões no Secrets Manager e instala o External Secrets Operator com o
+`ClusterSecretStore` `aws-secretsmanager`. Os `ExternalSecret` dos serviços devem usar `external-secrets.io/v1`:
+
+| Secret | Propriedade | Quem usa |
+|---|---|---|
+| `fiapx/<serviço>/rabbitmq` | `uri` | cada serviço, com o próprio usuário |
+| `fiapx/redis` | `connection_string` | `identity-service` e `video-api` |
+
+O `ClusterSecretStore` lê qualquer segredo `fiapx/*`. Os outros que os deploys usam vêm de fora deste módulo:
+
+| Secret | Conteúdo | Origem |
+|---|---|---|
+| `fiapx/<serviço>/database` | `host`, `port`, `dbname`, `username`, `password` | `fiapx-infra-db` |
+| `fiapx/identity-service/jwt-signing-key` | o PEM da chave RSA (texto puro) | criado pelo IAM de workloads (#3); o valor é gravado uma vez com `aws secretsmanager put-secret-value` |
+| `fiapx/notification-service/smtp` | `username`, `password` e `from` (credenciais SMTP do SES e remetente verificado) | criado à mão |
+
+As senhas são geradas pelo Terraform e ficam no state: restrinja o acesso ao bucket.
+
 ## Destruir e controlar custos
 
 EKS (control plane), instâncias dos node groups, NAT Gateway e NLB geram custo
@@ -217,7 +247,8 @@ state expostas; o state contém metadados de infraestrutura.
 - `modules/cluster-autoscaler/`: IRSA, tags dos ASGs e chart Helm do Cluster Autoscaler.
 - `modules/api-gateway/`: HTTP API, JWT authorizer, VPC Link, NLB privado e
   Services NodePort para identity, video-api e notification-service.
-  Services NodePort para identity e video-api.
+- `modules/cluster-addons/`: RabbitMQ, Redis, KEDA e StorageClass gp3.
+- `modules/external-secrets/`: conexões no Secrets Manager e External Secrets Operator.
 - `modules/workload-iam/`: provider OIDC do GitHub, roles de deploy e IRSA dos serviços.
 - `modules/ecr/`: repositórios por serviço e políticas lifecycle.
 - `providers.tf`, `variables.tf`, `outputs.tf`, `versions.tf`: configuração da raiz.
