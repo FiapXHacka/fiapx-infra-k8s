@@ -11,7 +11,7 @@ variable "cluster_name" {
 }
 
 variable "application_namespace" {
-  description = "Kubernetes namespace for application workloads"
+  description = "Kubernetes namespace used by application service accounts and deploy roles"
   type        = string
   default     = "fiapx"
 }
@@ -55,6 +55,25 @@ variable "notification_service_pod_selector" {
   type        = map(string)
   default = {
     "app.kubernetes.io/name" = "notification-service"
+  }
+}
+
+variable "video_bucket_name" {
+  description = "Video storage bucket provisioned by fiapx-infra-db"
+  type        = string
+  default     = "fiapx-videos-dev"
+}
+
+variable "notification_ses_identity_arn" {
+  description = "Verified SES identity ARN allowed to send notification email"
+  type        = string
+
+  validation {
+    condition = can(regex(
+      "^arn:[^:]+:ses:[^:]+:[0-9]{12}:identity/.+$",
+      var.notification_ses_identity_arn
+    ))
+    error_message = "notification_ses_identity_arn must be an SES identity ARN."
   }
 }
 

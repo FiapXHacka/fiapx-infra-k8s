@@ -12,8 +12,10 @@ Terraform: VPC, EKS, ECR, API Gateway + add-ons (RabbitMQ, Redis, KEDA, observab
   `workload=processing:NoSchedule` no segundo.
 - HTTP API público com JWT authorizer, VPC Link e NLB privado para encaminhar
   tráfego às APIs no EKS, incluindo consulta autenticada de notificações.
-- Cluster Autoscaler com permissões IAM via IRSA e descoberta dos node groups por
-  tags nos Auto Scaling Groups.
+- Cluster Autoscaler e serviços da aplicação com permissões IAM via IRSA, com
+  descoberta dos node groups por tags nos Auto Scaling Groups.
+- GitHub Actions com OIDC, acesso ECR por repositório e deploy no namespace da
+  aplicação, sem access keys estáticas.
 - Repositórios ECR para `identity-service`, `video-api`, `video-processor` e
   `notification-service`, com scan no push e lifecycle para limitar imagens.
 
@@ -119,6 +121,52 @@ podem ser configurados por `identity_service_pod_selector` e
 correspondentes e a porta de container `8080`. O NLB só aceita conexões do VPC
 Link; os NodePorts só aceitam tráfego do NLB.
 
+## IAM de workloads e GitHub Actions
+
+As roles IRSA e seus ARNs são publicados por `terraform output application_irsa_role_arns`.
+Depois do `terraform apply`, aplique as ServiceAccounts annotadas com as roles:
+
+```powershell
+terraform output -raw application_service_accounts_manifest | kubectl apply -f -
+```
+
+Os workloads devem usar `serviceAccountName` igual ao nome do serviço (`identity-service`,
+`video-api`, `video-processor` ou `notification-service`).
+
+Depois de aplicar os add-ons (#12), o External Secrets Operator lê o Secrets Manager
+com a própria role IRSA. As roles dos workloads não recebem `secretsmanager:GetSecretValue`;
+aguarde o `ClusterSecretStore` `aws-secretsmanager` ficar pronto antes de implantar os serviços.
+
+Os outputs `video_api_irsa_role_arn` e `video_processor_irsa_role_arn` são usados
+como inputs do `fiapx-infra-db` para a política do bucket. Configure
+`video_bucket_name` com `terraform output -raw video_bucket_name` do repositório
+`fiapx-infra-db`. Associe cada workload à ServiceAccount correspondente:
+`identity-service`, `video-api`, `video-processor` ou `notification-service`,
+no namespace `application_namespace`.
+
+`terraform output github_actions_deploy_role_arns` publica uma role por
+repositório de serviço. Cada role pode publicar somente no ECR daquele serviço
+e usar o EKS `AmazonEKSEditPolicy` no namespace `application_namespace`. O
+trust policy exige o OIDC subject imutável do repositório no environment `aws`
+(`...:environment:aws`), que os workflows de deploy declaram; configure esse
+environment com required reviewers e restrito à branch `main`. Os workflows
+devem pedir `id-token: write` e assumir a role com OIDC. Não
+configure `AWS_ACCESS_KEY_ID` ou `AWS_SECRET_ACCESS_KEY` nos repositórios.
+
+As roles IRSA da API e do processador recebem `s3:ListBucket` sem condição de
+prefixo. Isso é necessário para que `HeadObject` retorne `404` quando a chave
+consultada não existe; com `s3:prefix`, o S3 não consegue avaliar essa
+permissão para `HeadObject` e retorna `403`. Essa permissão também permite
+listar o bucket, portanto mantenha as permissões de leitura e escrita de
+objetos limitadas aos prefixos necessários.
+
+A role do `notification-service` usa a API SES com IRSA; configure
+`Email__Provider=Ses`, `Email__From` e `notification_ses_identity_arn` com uma
+identidade SES verificada. A policy concede `ses:SendEmail` somente para esse
+ARN; `notification_ses_identity_arn` é obrigatório no Terraform e deve ser
+fornecido por `TF_VAR_notification_ses_identity_arn`. Não são necessárias
+credenciais SMTP nem access keys estáticas.
+
 O pipeline de Terraform será configurado na issue #6.
 
 ## Observabilidade
@@ -210,5 +258,6 @@ state expostas; o state contém metadados de infraestrutura.
 - `modules/api-gateway/`: HTTP API, JWT authorizer, VPC Link, NLB privado e
   Services NodePort para identity, video-api e notification-service.
 - `modules/observability/`: Prometheus, Grafana, Loki, Tempo e OpenTelemetry Collector via Helm.
+- `modules/workload-iam/`: provider OIDC do GitHub, roles de deploy e IRSA dos serviços.
 - `modules/ecr/`: repositórios por serviço e políticas lifecycle.
 - `providers.tf`, `variables.tf`, `outputs.tf`, `versions.tf`: configuração da raiz.
